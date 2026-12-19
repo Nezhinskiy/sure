@@ -49,11 +49,13 @@ class IncomeStatement::FamilyStats
 
     def query_sql
       <<~SQL
-        WITH period_totals AS (
+        WITH nets AS (
+          -- By category, as in the totals: refunds beyond a category's
+          -- spending are income there and don't hide another's spending.
           SELECT
             date_trunc(:interval, ae.date) as period,
-            #{classification_sql("t")} as classification,
-            SUM(#{converted_amount_sql("t")}) as total
+            #{netted_classification_sql("t")} as classification,
+            ABS(SUM(#{converted_amount_sql("t")})) as total
           FROM transactions t
           #{entries_join_sql("t")}
           #{accounts_join_sql}
@@ -63,11 +65,17 @@ class IncomeStatement::FamilyStats
             #{date_range_sql}
             AND ae.excluded = false
             AND a.exclude_from_reports = false
+            #{refund_through_purchase_excluded_sql("t")}
             #{pending_providers_sql}
             #{exclude_tax_advantaged_sql}
             #{scope_to_account_ids_sql}
             #{excluding_scheduled_sql}
-          GROUP BY period, #{classification_sql("t")}
+          GROUP BY period, t.category_id, #{classification_sql("t")}
+        ),
+        period_totals AS (
+          SELECT period, classification, SUM(total) as total
+          FROM nets
+          GROUP BY period, classification
         )
         SELECT
           classification,
@@ -76,5 +84,10 @@ class IncomeStatement::FamilyStats
         FROM period_totals
         GROUP BY classification;
       SQL
+    end
+
+    # Like their own rows, the stats count a linked account of any status.
+    def linked_account_status_sql(_acc)
+      ""
     end
 end
