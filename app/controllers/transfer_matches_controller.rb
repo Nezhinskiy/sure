@@ -16,6 +16,7 @@ class TransferMatchesController < ApplicationController
 
     @transfer = build_transfer
     Transfer.transaction do
+      replace_suggestion!
       @transfer.save!
       @transfer.confirm!
     end
@@ -54,18 +55,41 @@ class TransferMatchesController < ApplicationController
 
     # Counterpart entries of the family-wide candidates, in candidate order and
     # limited to accounts the user can write to (create would reject the others
-    # anyway).
+    # anyway). The suggested one stays when its account has been disabled since,
+    # or the dialog would preselect another transaction in its place.
     def writable_candidate_entries
       counterpart_ids = @entry.transaction.transfer_match_candidates.map do |candidate|
         @entry.amount.negative? ? candidate.outflow_transaction_id : candidate.inflow_transaction_id
       end
 
-      entries_by_transaction_id = Entry
-        .where(entryable_type: "Transaction", entryable_id: counterpart_ids, account_id: @accounts.map(&:id))
+      transfer = @entry.transaction.transfer
+      suggested_ids = transfer&.pending? ? [ transfer.inflow_transaction_id, transfer.outflow_transaction_id ] : []
+      writable_ids = Current.family.accounts.writable_by(Current.user).where.not(id: @entry.account_id).select(:id)
+
+      candidates = Entry.where(entryable_type: "Transaction", entryable_id: counterpart_ids)
+      entries_by_transaction_id = candidates.where(account_id: @accounts.map(&:id))
+        .or(candidates.where(entryable_id: suggested_ids, account_id: writable_ids))
         .includes(account: [ :account_providers, { logo_attachment: :blob } ])
         .index_by(&:entryable_id)
 
       counterpart_ids.filter_map { |id| entries_by_transaction_id[id] }
+    end
+
+    # Choosing another counterpart than the suggested one drops the suggestion,
+    # which holds this transaction. Not recorded as rejected, as the match made
+    # instead already keeps the pair from coming back. Locked before the legs,
+    # the order a confirm takes them. Only what the user added to it stops this:
+    # a sync gives some legs a kind of their own, such as a loan payment.
+    def replace_suggestion!
+      leg = @entry.transaction
+      suggestion = Transfer.pending.where(inflow_transaction_id: leg.id).or(Transfer.pending.where(outflow_transaction_id: leg.id)).lock.first
+      return if suggestion.nil? || suggestion == @transfer
+
+      if suggestion.notes.present? || suggestion.fee_transactions.any?
+        @transfer.errors.add(:base, :suggestion_edited)
+        raise ActiveRecord::RecordInvalid, @transfer
+      end
+      suggestion.destroy!
     end
 
     def transfer_match_params
