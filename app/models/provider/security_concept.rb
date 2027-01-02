@@ -107,6 +107,14 @@ module Provider::SecurityConcept
     false
   end
 
+  # Whether a ticker without Yahoo's exchange suffix, asked for together with
+  # this exchange, names the listing for this provider. A provider that ignores
+  # the exchange can answer with another listing (TEVA.TA is Tel Aviv, TEVA
+  # alone the New York ADR).
+  def accepts_bare_ticker?(exchange_operating_mic)
+    false
+  end
+
   # Maximum number of calendar days of historical data the provider can return.
   # Callers should clamp start_date to avoid requesting data beyond this window.
   # Override in subclasses with provider-specific limits.

@@ -185,6 +185,10 @@ class Provider::TwelveData < Provider
     end
   end
 
+  def accepts_bare_ticker?(exchange_operating_mic)
+    exchange_operating_mic.present?
+  end
+
   def fetch_security_info(symbol:, exchange_operating_mic:)
     with_provider_response do
       throttle_request

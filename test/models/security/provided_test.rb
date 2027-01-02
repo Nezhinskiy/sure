@@ -463,6 +463,58 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     end
   end
 
+  test "Yahoo's suffix is removed only for a provider that looks the ticker up on the exchange" do
+    naspers = Security.new(ticker: "NPN.JO", exchange_operating_mic: "XJSE")
+    hsbc = Security.new(ticker: "0005.HK", exchange_operating_mic: "XHKG")
+    nestle = Security.new(ticker: "NESN.SW", exchange_operating_mic: "XSWX")
+    twelve_data = Provider::TwelveData.new("key")
+
+    assert_equal %w[NPN 0005 NESN], [ naspers, hsbc, nestle ].map { |s| s.ticker_for(twelve_data) }
+    assert_equal %w[NPN 0005.HK NESN.SW], [ naspers, hsbc, nestle ].map { |s| s.ticker_for(Provider::Mansa.new("key")) }
+    # Neither knows Johannesburg: Alpha Vantage would look NPN up in the US
+    [ Provider::AlphaVantage.new("key"), Provider::Eodhd.new("key") ].each do |provider|
+      assert_equal %w[NPN.JO 0005 NESN], [ naspers, hsbc, nestle ].map { |s| s.ticker_for(provider) }
+    end
+
+    [ Provider::YahooFinance.new, Provider::Tiingo.new("key") ].each do |provider|
+      assert_equal %w[NPN.JO 0005.HK NESN.SW], [ naspers, hsbc, nestle ].map { |s| s.ticker_for(provider) }
+    end
+  end
+
+  test "a dot that is not Yahoo's suffix for the exchange stays in the ticker" do
+    twelve_data = Provider::TwelveData.new("key")
+
+    [ [ "BRK.B", "XNYS" ], [ "BBD.B", "XTSE" ], [ "NPN.JO", nil ], [ "NPN.JO", "XNYS" ] ].each do |ticker, mic|
+      assert_equal ticker, Security.new(ticker: ticker, exchange_operating_mic: mic).ticker_for(twelve_data)
+    end
+  end
+
+  test "a share stored with Yahoo's suffix is asked for without it once Twelve Data has a key" do
+    hsbc = Security.create!(ticker: "0005.HK", exchange_operating_mic: "XHKG")
+    twelve_data = Provider::TwelveData.new("key")
+    Security.stubs(:providers).returns([ twelve_data ])
+    quote = Provider::SecurityConcept::Price.new(symbol: "0005", date: Date.current, price: 90, currency: "HKD", exchange_operating_mic: "XHKG")
+
+    twelve_data.expects(:fetch_security_price).with(symbol: "0005", exchange_operating_mic: "XHKG", date: Date.current)
+      .returns(provider_success_response(quote))
+    assert_equal 90, hsbc.find_or_fetch_price(cache: false).price
+
+    twelve_data.expects(:fetch_security_info).with(symbol: "0005", exchange_operating_mic: "XHKG")
+      .returns(provider_error_response(StandardError.new("no profile")))
+    hsbc.import_provider_details
+
+    twelve_data.expects(:fetch_security_prices).with(has_entries(symbol: "0005", exchange_operating_mic: "XHKG"))
+      .returns(provider_success_response([ quote ]))
+    hsbc.import_provider_prices(start_date: Date.current, end_date: Date.current)
+    assert_equal [ 90 ], hsbc.prices.pluck(:price)
+
+    twelve_data.expects(:fetch_security_prices).with(has_entries(symbol: "0005", exchange_operating_mic: "XHKG"))
+      .returns(provider_success_response([ quote ]))
+    Security::HealthChecker.new(hsbc).run_check
+
+    assert_equal [ "0005.HK", 0, false ], [ hsbc.reload.ticker, hsbc.failed_fetch_count, hsbc.offline? ]
+  end
+
   test "a keyless provider beside the substitute keeps its stamp" do
     yahoo = stub_yahoo_finance
     yahoo.stubs(:search_securities).returns(provider_success_response([ search_result("AAPL") ]))

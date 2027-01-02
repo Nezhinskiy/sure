@@ -217,7 +217,7 @@ class Security::Price::Importer
     def provider_prices
       @provider_prices ||= begin
         response = security_provider.fetch_security_prices(
-          symbol: security.ticker,
+          symbol: security.ticker_for(security_provider),
           exchange_operating_mic: security.exchange_operating_mic,
           start_date: provider_fetch_start_date,
           end_date: end_date

@@ -198,6 +198,10 @@ class Provider::Eodhd < Provider
     end
   end
 
+  def accepts_bare_ticker?(exchange_operating_mic)
+    MIC_TO_EODHD_EXCHANGE.key?(exchange_operating_mic)
+  end
+
   def fetch_security_info(symbol:, exchange_operating_mic:)
     with_provider_response do
       ticker = eodhd_symbol(symbol, exchange_operating_mic)

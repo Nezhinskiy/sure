@@ -136,6 +136,10 @@ class Provider::AlphaVantage < Provider
     end
   end
 
+  def accepts_bare_ticker?(exchange_operating_mic)
+    MIC_TO_AV_SUFFIX[exchange_operating_mic].present?
+  end
+
   def fetch_security_info(symbol:, exchange_operating_mic:)
     with_provider_response do
       av_symbol = to_av_symbol(symbol, exchange_operating_mic)

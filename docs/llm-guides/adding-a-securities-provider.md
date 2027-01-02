@@ -142,6 +142,12 @@ class Provider::YourProvider < Provider
   # assets: declare `supplies_constituents?` true as well. Defaults to false,
   # and the importers never ask a provider for holdings without it.
 
+  # Only if the fetch methods send the exchange along with the symbol: declare
+  # `accepts_bare_ticker?(exchange_operating_mic)` true for the exchanges you
+  # cover. A ticker found through Yahoo (NPN.JO) is then asked for without Yahoo's
+  # suffix. Defaults to false: without the exchange, the bare ticker can be
+  # another listing.
+
   # Optional: limit how far back the importer fetches history.
   # nil = unlimited. Free tiers often have limits.
   def max_history_days

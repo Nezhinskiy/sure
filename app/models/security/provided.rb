@@ -274,6 +274,16 @@ module Security::Provided
     nil
   end
 
+  # The ticker to ask this provider for. One found through Yahoo can carry
+  # Yahoo's exchange suffix, which other providers don't know.
+  def ticker_for(provider)
+    mic = self.class.canonical_exchange_operating_mic(exchange_operating_mic)
+    bare_ticker = Provider::YahooFinance.without_suffix(ticker, mic)
+    return ticker if bare_ticker == ticker
+
+    provider.accepts_bare_ticker?(exchange_operating_mic) ? bare_ticker : ticker
+  end
+
   # Returns the health status of this security's provider link.
   # Delegates to price_data_provider to avoid duplicating provider lookup logic.
   def provider_status
@@ -307,7 +317,7 @@ module Security::Provided
     provider = price_data_provider
     return nil unless provider.present?
     response = provider.fetch_security_price(
-      symbol: ticker,
+      symbol: ticker_for(provider),
       exchange_operating_mic: exchange_operating_mic,
       date: date
     )
@@ -422,7 +432,7 @@ module Security::Provided
 
     unless has_metadata && !wants_classification && !wants_constituents && !clear_cache
       response = provider.fetch_security_info(
-        symbol: ticker,
+        symbol: ticker_for(provider),
         exchange_operating_mic: exchange_operating_mic
       )
 

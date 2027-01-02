@@ -95,7 +95,7 @@ class Security::HealthChecker
       return true if skip_health_check? # treat as healthy — quota too precious
 
       response = provider.fetch_security_prices(
-        symbol: security.ticker,
+        symbol: security.ticker_for(provider),
         exchange_operating_mic: security.exchange_operating_mic,
         start_date: Date.current - LOOKBACK_DAYS,
         end_date: Date.current

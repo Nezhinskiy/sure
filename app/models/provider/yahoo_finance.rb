@@ -630,6 +630,22 @@ class Provider::YahooFinance < Provider
       "NEOE" => { yahoo_suffix: ".NE", default_currency: "CAD", share_class_separator: "-" }  # Cboe Canada (NEO)
     }.freeze
 
+    # Suffixes of venues EXCHANGE_CONFIG doesn't map. Tickers there are stored
+    # with the suffix (NPN.JO on XJSE), which only Yahoo understands.
+    UNMAPPED_VENUE_SUFFIXES = {
+      "XHKG" => ".HK", "XJPX" => ".T", "XTKS" => ".T", "XFKA" => ".F", "XSAP" => ".S", "XSHG" => ".SS", "XSHE" => ".SZ",
+      "XKRX" => ".KS", "XKOS" => ".KQ", "XTAI" => ".TW", "XSES" => ".SI", "XBKK" => ".BK", "XKLS" => ".KL",
+      "XNZE" => ".NZ", "XDUB" => ".IR", "XICE" => ".IC", "XDUS" => ".DU", "XHAM" => ".HM", "XHAN" => ".HA",
+      "XPRA" => ".PR", "XWAR" => ".WA", "XATH" => ".AT", "XIST" => ".IS", "MISX" => ".ME", "XMEX" => ".MX",
+      "XBUE" => ".BA", "BVMF" => ".SA", "XSGO" => ".SN", "XTAE" => ".TA", "XDFM" => ".AE", "XSAU" => ".SR",
+      "XJSE" => ".JO", "XCAI" => ".CA"
+    }.freeze
+
+    def self.without_suffix(ticker, exchange_operating_mic)
+      suffix = EXCHANGE_CONFIG.dig(exchange_operating_mic, :yahoo_suffix) || UNMAPPED_VENUE_SUFFIXES[exchange_operating_mic]
+      suffix ? ticker.delete_suffix(suffix) : ticker
+    end
+
     # Yahoo Finance sometimes returns currencies in minor units (pence, cents)
     # This is not part of ISO 4217 but is a convention used by financial data providers
     # Mapping of Yahoo Finance minor unit codes to standard currency codes and conversion multipliers

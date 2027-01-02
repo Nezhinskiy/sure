@@ -147,6 +147,10 @@ class Provider::Mansa < Provider
     end
   end
 
+  def accepts_bare_ticker?(exchange_operating_mic)
+    mansa_exchange_for(exchange_operating_mic).present?
+  end
+
   def fetch_security_info(symbol:, exchange_operating_mic:)
     with_provider_response do
       quote = fetch_quote!(symbol:, exchange_operating_mic:)
